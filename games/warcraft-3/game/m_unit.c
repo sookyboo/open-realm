@@ -942,6 +942,11 @@ bool G_GetQueuedUnitOrder(edict_t const *self, uint32_t index, unitOrder_t *out)
 
 
 #else
+bool G_GetActiveUnitOrder(edict_t const *self, unitOrder_t *out) {
+    (void)self;
+    if (out) memset(out, 0, sizeof(*out));
+    return false;
+}
 void G_ClearActiveUnitOrder(edict_t *self) { (void)self; }
 void G_SetActiveUnitOrder(edict_t *self, unitOrder_t const *order) { (void)self; (void)order; }
 #define unit_set_active_order(...) ((void)0)
