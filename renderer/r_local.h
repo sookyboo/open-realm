@@ -222,6 +222,7 @@ typedef struct modelState_s {
     int fogOfWar;
     float layerAlpha;
     vec4_t geosetColor;
+    float entityGlow;
     mat3_t uvMatrix;
     bool alphaKey;
     float alphaCutoff;

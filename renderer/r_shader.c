@@ -370,6 +370,7 @@ const shader_desc_t sd_model = {
         UNIFORM(fogOfWar,                  UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(layerAlpha,                UT_FLOAT,      PRECISION_LOW),
         UNIFORM(geosetColor,               UT_FLOAT_VEC4, PRECISION_LOW),
+        UNIFORM(entityGlow,                UT_FLOAT,      PRECISION_LOW),
         UNIFORM(uvMatrix,                  UT_FLOAT_MAT3, PRECISION_HIGH),
         UNIFORM(alphaKey,                  UT_BOOL,       PRECISION_LOW),
         UNIFORM(alphaCutoff,               UT_FLOAT,      PRECISION_LOW),
@@ -499,6 +500,7 @@ const shader_desc_t sd_model = {
         "    light = min(light, vec3(1.0));\n"
         "    col.rgb *= light;\n"
         "  }\n"
+        "  col.rgb = min(vec3(1.0), col.rgb + vec3(u_entityGlow));\n"
         "#ifdef USE_FOGOFWAR\n"
         "  float fog = get_fogofwar();\n"
         "  if (fog <= 0.0) discard;\n"

@@ -175,6 +175,7 @@ typedef struct {
     color32_t tint;  /* optional per-instance model RGBA */
     bool tint_valid; /* distinguishes explicit alpha 0 from an unset tint */
     color32_t indicator; /* optional transient entity ground-ring RGBA; alpha 0 = none */
+    float glow; /* optional transient white model emission strength, 0..1 */
 } renderEntity_t;
 
 typedef struct {
