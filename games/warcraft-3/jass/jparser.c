@@ -267,8 +267,6 @@ wordExtractor_t(read_single_identifier) {
     } else if (is_string(tok)) {
         left = alloc_ident_token(p, TT_STRING);
         jass_remove_quotes(left->primary, '\"');
-        if (!c_operators && strstr(left->primary, "\\n"))
-            left->flags |= TF_JASS_NEWLINE;
     } else if (is_fourcc(tok)) {
         left = alloc_ident_token(p, TT_FOURCC);
         jass_remove_quotes(left->primary, '\'');
@@ -325,22 +323,15 @@ wordExtractor_t(parse_comparison_expression) {
     return left;
 }
 
-/* Consume only the operands here. Commas belong to the enclosing call,
- * never to the right-hand operand of an and/or expression. */
-wordExtractor_t(parse_logical_operand) {
+wordExtractor_t(parse_logical_expression) {
     token_t *left = parse_comparison_expression(p);
     if (is_logic_operator(p, peek_token(p))) {
         token_t *oper = parse_operator_token(p);
-        token_t *right = parse_logical_operand(p);
+        token_t *right = parse_logical_expression(p);
         PUSH_BACK(token_t, left, oper->args);
         PUSH_BACK(token_t, right, oper->args);
         return oper;
     }
-    return left;
-}
-
-wordExtractor_t(parse_logical_expression) {
-    token_t *left = parse_logical_operand(p);
     if (eat_token(p, ",")) {
         left->next = parse_logical_expression(p);
         return left;

@@ -76,8 +76,7 @@ uint32_t DestroyTrigger(jass_t *j) {
     return 0;
 }
 uint32_t ResetTrigger(jass_t *j) {
-    trigger_t *trigger = jass_checkhandle(j, 1, "trigger");
-    if (trigger) trigger->eval_count = trigger->exec_count = 0;
+    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     return 0;
 }
 uint32_t EnableTrigger(jass_t *j) {
@@ -191,12 +190,12 @@ uint32_t GetTriggerEventId(jass_t *j) {
     return 1;
 }
 uint32_t GetTriggerEvalCount(jass_t *j) {
-    trigger_t *trigger = jass_checkhandle(j, 1, "trigger");
-    return jass_pushinteger(j, trigger ? (int32_t)trigger->eval_count : 0);
+    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    return jass_pushinteger(j, 0);
 }
 uint32_t GetTriggerExecCount(jass_t *j) {
-    trigger_t *trigger = jass_checkhandle(j, 1, "trigger");
-    return jass_pushinteger(j, trigger ? (int32_t)trigger->exec_count : 0);
+    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    return jass_pushinteger(j, 0);
 }
 /* Registrations own their subject/filter/limit data. Dispatch installs event
  * response context before conditions and actions, then restores it for nested

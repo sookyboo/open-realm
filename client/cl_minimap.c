@@ -32,7 +32,6 @@ void CL_PredictCameraPosition(vec2_t pos) {
 
 /* Apply one camera position through local prediction and the authoritative client message. */
 void CL_SetCameraPosition(vec2_t position) {
-    if (CL_LocalTouchFocusFixed()) return;
     position = CL_ClampCameraPosition(position);
     CL_PredictCameraPosition(position);
     cl.camera_prediction.active = true;
@@ -146,7 +145,6 @@ bool CL_TryMinimapClick(float x, float y) {
         SZ_Printf(&cls.netchan.message, "point %d %d", (int)world.x, (int)world.y);
         return true;
     }
-    if (CL_LocalTouchFocusFixed()) return true;
     minimap_drag_active = true;
     CL_SetCameraPosition(world);
     return true;
