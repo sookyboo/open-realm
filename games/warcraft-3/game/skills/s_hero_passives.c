@@ -567,15 +567,8 @@ static bool aura_allows_target(edict_t *source, edict_t *target, cstring_t targe
         aura_target_has_token(targets, "invulnerable", "invu");
 
     if (!S_AuraUnitActive(source) || !S_AuraUnitActive(target)) return false;
-    /* `neutral` is a relation to the source, not a property of the target's
-     * slot: another owner's Neutral-typed slot can appear friendly under the
-     * default passive alliances, yet its authored relation remains neutral and
-     * requires an explicit mask token. A unit on the source's own slot is
-     * always a friend, whatever that slot's type (a creep aura buffs creeps). */
-    is_neutral = target->s.player != source->s.player &&
-        target->s.player < MAX_PLAYERS && level.mapinfo &&
-        level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral;
     is_self = source == target;
+    is_neutral = !is_self && G_PlayerRelation(source->s.player, target->s.player) == SELECT_RELATION_NEUTRAL;
     is_friend = !is_neutral && S_SpellIsFriend(source, target);
     is_enemy = !is_neutral && S_SpellIsEnemy(source, target);
     bool const wants_relation = aura_target_has_token(targets, "friend", "frie") ||
@@ -1130,7 +1123,6 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
                 abilityLevel_t const *row;
                 if (!ability.alias) continue;
                 if (aura_cache_keys[j].code == ID_BRILLIANCE && unit->mana.max_value <= 0.0f) continue;
-                if (aura_cache_keys[j].enemy ? !S_SpellIsEnemy(aura, unit) : !S_SpellIsFriend(aura, unit)) continue;
                 row = G_AbilityLevel(ability.alias, ability.level);
                 if (Vector2_distance(&aura->s.origin2, &unit->s.origin2) > row->area ||
                     !aura_allows_target(aura, unit, row->targs)) continue;
@@ -1181,7 +1173,7 @@ static heroAuraPresentation_t hero_aura_presentation(edict_t *unit, uint32_t bas
         float amount;
         cstring_t buff_id;
 
-        if (!S_AuraUnitActive(source) || !S_SpellIsFriend(source, unit)) continue;
+        if (!S_AuraUnitActive(source)) continue;
         if (!ability.alias) continue;
         row = G_AbilityLevel(ability.alias, ability.level);
         if (Vector2_distance(&source->s.origin2, &unit->s.origin2) > row->area ||
