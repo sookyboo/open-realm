@@ -2659,8 +2659,6 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
     vec2_t center;
-    vec2_t confirmation = *location;
-    bool have_confirmation = false;
     bool issued = false;
     uint32_t num_units = move_collect_selected(clent->client, units, MAX_SELECTED_ENTITIES, &center);
     float spacing = move_slot_spacing(units, num_units);
@@ -2699,10 +2697,6 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
         }
         reserved[i] = (moveSlot_t){ target, ent->collision };
-        if (!have_confirmation) {
-            confirmation = target;
-            have_confirmation = true;
-        }
         if (clent->client->menu.order_queued) {
             /* Queued units may reach this leg at different times, so retain the
              * resolved per-unit slot and speed in the unit's own FIFO. */
@@ -2726,7 +2720,7 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             issued = true;
         }
     }
-    if (issued) G_SendPointConfirmation(clent, &confirmation, false);
+    if (issued) G_SendPointConfirmation(clent, location, false);
     return issued;
 }
 
