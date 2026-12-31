@@ -856,7 +856,10 @@ static bool spell_code_uses_cast_animation(uint32_t code) {
                             item.ability->proc == CAbilityMassTeleport ||
                             item.ability->proc == CAbilityHeal ||
                             item.ability->proc == CAbilityInnerFire ||
-                            item.ability->proc == CAbilityDispelMagic);
+                            item.ability->proc == CAbilityDispelMagic ||
+                            item.ability->proc == CAbilitySlow ||
+                            item.ability->proc == CAbilityInvisibility ||
+                            item.ability->proc == CAbilityPolymorph);
 }
 
 static void spell_begin_channel(edict_t *caster, uint32_t code) {
