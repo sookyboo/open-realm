@@ -1947,10 +1947,10 @@ static void WriteInventoryCharge(float x, float y, float w, float h, uint32_t ch
 }
 
 /* WC3's classic inventory cover has no usable ROC FDF definition, so construct
- * the native frame directly and send its symbolic war3skins key to the client. */
+ * the native frame directly with the recipient's race-specific skin texture. */
 static void WriteInventoryCover(edict_t *player) {
     static FRAMEDEF frame;
-    cstring_t art = "ConsoleInventoryCoverTexture";
+    cstring_t art = Theme_PlayerString(player ? player->client : NULL, "ConsoleInventoryCoverTexture", NULL);
 
     if (!art || !*art) {
         fprintf(stderr, "WriteInventoryCover: missing ConsoleInventoryCoverTexture for player skin\n");
@@ -2049,7 +2049,7 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
     if (!capacity) { WriteInventoryCover(player); return; }
     WriteInventoryTitle();
     if (capacity < MAX_INVENTORY) {
-        cstring_t art = "ConsoleInventoryNoCapacity";
+        cstring_t art = Theme_PlayerString(player ? player->client : NULL, "ConsoleInventoryNoCapacity", NULL);
         if (!art || !*art) {
             fprintf(stderr, "WriteInventory: missing ConsoleInventoryNoCapacity for player skin\n");
             return;

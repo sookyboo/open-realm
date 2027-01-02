@@ -1915,7 +1915,7 @@ TEST(wc3_items, inventory_panel_uses_race_cover_when_selected_unit_has_no_invent
     T_ASSERT(inventory_refresh_saw_inventory_layer);
     T_ASSERT(!inventory_refresh_saw_other_layer);
     T_EQ(inventory_panel_image_count, 1);
-    T_STREQ(inventory_panel_images[0], "ConsoleInventoryCoverTexture");
+    T_STREQ(inventory_panel_images[0], "TestUI\\Textures\\human-inventory-cover.blp");
     T_ASSERT(inventory_panel_frame_seen);
     T_EQ(inventory_panel_frame.flags.type, FT_TEXTURE);
     T_EQ(inventory_panel_frame.flags.alphaMode, BLEND_MODE_ALPHAKEY);
@@ -1959,7 +1959,7 @@ TEST(wc3_items, inventory_panel_covers_inventory_of_selected_unit_without_contro
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
 
     T_EQ(inventory_panel_image_count, 1);
-    T_STREQ(inventory_panel_images[0], "ConsoleInventoryCoverTexture");
+    T_STREQ(inventory_panel_images[0], "TestUI\\Textures\\human-inventory-cover.blp");
 }
 
 TEST(wc3_items, footman_unit_inventory_stays_covered_until_human_backpack_is_researched) {
@@ -1983,7 +1983,7 @@ TEST(wc3_items, footman_unit_inventory_stays_covered_until_human_backpack_is_res
     G_RefreshInventoryLayer(player);
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
     T_EQ(inventory_panel_image_count, 1);
-    T_STREQ(inventory_panel_images[0], "ConsoleInventoryCoverTexture");
+    T_STREQ(inventory_panel_images[0], "TestUI\\Textures\\human-inventory-cover.blp");
 
     G_SetPlayerTechResearched(client, MAKEFOURCC('R','h','p','m'), 1);
     T_EQ(G_InventoryCapacity(footman), 2);
@@ -1993,7 +1993,7 @@ TEST(wc3_items, footman_unit_inventory_stays_covered_until_human_backpack_is_res
     G_RefreshInventoryLayer(player);
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
     T_EQ(inventory_panel_image_count, 4);
-    FOR_LOOP(i, 4) T_STREQ(inventory_panel_images[i], "ConsoleInventoryNoCapacity");
+    FOR_LOOP(i, 4) T_STREQ(inventory_panel_images[i], "TestUI\\Textures\\human-inventory-no-capacity.blp");
 }
 
 TEST(wc3_items, human_backpack_carrier_cannot_use_item_abilities) {
@@ -2111,6 +2111,12 @@ TEST(wc3_items, inventory_get_and_drop_flags_gate_orders_but_not_script_style_mu
 }
 
 TEST(wc3_items, inventory_panel_uses_local_player_race_not_selected_unit_race) {
+    static struct { uint32_t race; cstring_t art; } const race_covers[] = {
+        { kPlayerRaceHuman, "TestUI\\Textures\\human-inventory-cover.blp" },
+        { kPlayerRaceOrc, "TestUI\\Textures\\orc-inventory-cover.blp" },
+        { kPlayerRaceUndead, "TestUI\\Textures\\undead-inventory-cover.blp" },
+        { kPlayerRaceNightElf, "TestUI\\Textures\\nightelf-inventory-cover.blp" },
+    };
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     void (*old_unicast)(edict_t *) = gi.unicast;
     int (*old_image_index)(cstring_t) = game_test_media.ImageIndex;
@@ -2119,13 +2125,17 @@ TEST(wc3_items, inventory_panel_uses_local_player_race_not_selected_unit_race) {
     setup_test_world(); player = &g_edicts[0]; client = player->client;
     UI_ResetHud(); // image counts assume an empty HUD texture cache, not one left by earlier tests
     peasant = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0, 0);
-    client->ps.race = kPlayerRaceOrc; G_SelectEntity(client, peasant);
-    reset_inventory_panel_capture();
+    G_SelectEntity(client, peasant);
     gi.Write = capture_inventory_refresh_write; gi.unicast = capture_inventory_refresh_unicast;
-    game_test_media.ImageIndex = capture_inventory_panel_image; G_RefreshInventoryLayer(player);
+    game_test_media.ImageIndex = capture_inventory_panel_image;
+    FOR_LOOP(i, sizeof(race_covers) / sizeof(race_covers[0])) {
+        client->ps.race = race_covers[i].race;
+        reset_inventory_panel_capture();
+        G_RefreshInventoryLayer(player);
+        T_EQ(inventory_panel_image_count, 1);
+        T_STREQ(inventory_panel_images[0], race_covers[i].art);
+    }
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
-    T_EQ(inventory_panel_image_count, 1);
-    T_STREQ(inventory_panel_images[0], "ConsoleInventoryCoverTexture");
 }
 
 TEST(wc3_items, inventory_panel_falls_back_to_default_skin_for_unknown_player_race) {
@@ -2143,7 +2153,7 @@ TEST(wc3_items, inventory_panel_falls_back_to_default_skin_for_unknown_player_ra
     game_test_media.ImageIndex = capture_inventory_panel_image; G_RefreshInventoryLayer(player);
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
     T_EQ(inventory_panel_image_count, 1);
-    T_STREQ(inventory_panel_images[0], "ConsoleInventoryCoverTexture");
+    T_STREQ(inventory_panel_images[0], "TestUI\\Textures\\default-inventory-cover.blp");
 }
 
 TEST(wc3_items, inventory_panel_marks_only_slots_outside_reduced_capacity) {
@@ -2161,7 +2171,7 @@ TEST(wc3_items, inventory_panel_marks_only_slots_outside_reduced_capacity) {
     game_test_media.ImageIndex = capture_inventory_panel_image; G_RefreshInventoryLayer(player);
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
     T_EQ(G_InventoryCapacity(unit), 2); T_EQ(inventory_panel_image_count, 4);
-    FOR_LOOP(i, 4) T_STREQ(inventory_panel_images[i], "ConsoleInventoryNoCapacity");
+    FOR_LOOP(i, 4) T_STREQ(inventory_panel_images[i], "TestUI\\Textures\\human-inventory-no-capacity.blp");
 }
 
 TEST(wc3_items, inventory_panel_leaves_all_slots_visible_at_full_capacity) {
@@ -2207,7 +2217,7 @@ TEST(wc3_items, multiselect_inventory_panel_follows_focused_selected_unit) {
     game_test_media.ImageIndex = capture_inventory_panel_image; G_RefreshInventoryLayer(player);
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
     T_EQ(inventory_panel_image_count, 1);
-    T_STREQ(inventory_panel_images[0], "ConsoleInventoryCoverTexture");
+    T_STREQ(inventory_panel_images[0], "TestUI\\Textures\\human-inventory-cover.blp");
 
     T_ASSERT(G_FocusSelectedUnit(client, inventory_unit));
     T_ASSERT(G_GetMainSelectedUnit(client) == inventory_unit);
@@ -2220,7 +2230,7 @@ TEST(wc3_items, multiselect_inventory_panel_follows_focused_selected_unit) {
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
     T_EQ(inventory_panel_image_count, 4);
     FOR_LOOP(i, 4)
-        T_STREQ(inventory_panel_images[i], "ConsoleInventoryNoCapacity");
+        T_STREQ(inventory_panel_images[i], "TestUI\\Textures\\human-inventory-no-capacity.blp");
 }
 
 TEST(wc3_items, inventory_ui_resolves_scroll_metadata_and_charge) {
