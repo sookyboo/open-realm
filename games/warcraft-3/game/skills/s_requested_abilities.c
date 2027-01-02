@@ -661,11 +661,21 @@ void S_ReincarnationOnDeath(edict_t *unit) {
 /* Mass Teleport keeps its channel-owned area effects on the thinker so cancel,
  * target death, save/load continuation and successful completion all use the
  * same cleanup path. */
+#define MASS_TELEPORT_CASTER_WAS_INVULNERABLE 1u
+#define MASS_TELEPORT_CASTER_INVULNERABILITY_RESTORED 2u
+
 static void mass_teleport_cleanup(edict_t *thinker) {
     edict_t *target;
     bool newer_pause_owner = false;
 
     if (!thinker) return;
+    if (thinker->class_id == MAKEFOURCC('A','I','t','p') &&
+        !(thinker->resources & MASS_TELEPORT_CASTER_INVULNERABILITY_RESTORED)) {
+        if (thinker->owner && thinker->owner->inuse &&
+            !(thinker->resources & MASS_TELEPORT_CASTER_WAS_INVULNERABLE))
+            G_SetUnitFlag(thinker->owner, UNIT_FLAG_INVULNERABLE, false);
+        thinker->resources |= MASS_TELEPORT_CASTER_INVULNERABILITY_RESTORED;
+    }
     target = S_SpellChannelTarget(thinker);
     /* A_CANCEL can clean this thinker before its next scheduled tick. When a
      * new Mass Teleport is cast on the same destination, the retired thinker's
@@ -690,6 +700,16 @@ static void mass_teleport_cleanup(edict_t *thinker) {
     }
     /* Owned effects are keyed to the thinker and may be retired repeatedly. */
     G_DestroyOwnedEffects(thinker);
+}
+
+static void mass_teleport_complete_item(edict_t *thinker, edict_t *caster) {
+    channel_t *cast = G_GetChannel(thinker);
+    edict_t *item;
+    if (!cast || thinker->class_id != MAKEFOURCC('A','I','t','p') || !(item = cast->source_item)) return;
+    if (item->inuse && item->spawn_time == cast->source_item_spawn_time)
+        G_CompleteItemUse(caster, item);
+    cast->source_item = NULL;
+    cast->source_item_spawn_time = 0;
 }
 
 static void mass_teleport_move_unit(edict_t *unit, uint32_t code, vec2_t const *requested) {
@@ -756,6 +776,7 @@ void mass_teleport_think(edict_t *thinker) {
         mass_teleport_move_unit(unit, thinker->class_id, &requested);
         count++;
     }
+    mass_teleport_complete_item(thinker, caster);
     mass_teleport_cleanup(thinker);
     S_SpellEndChannel(thinker);
 }
@@ -797,12 +818,23 @@ BZ_ABILITY_PROC(CAbilityMassTeleport) {
 
         if (!spell || !target) return false;
         level = S_SpellLevel(ent, spell->code);
-        delay = MAX(0.0f, S_SpellData(spell->code, level, 2));
+        delay = spell->code == MAKEFOURCC('A','I','t','p')
+            ? MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_CAST, level))
+            : MAX(0.0f, S_SpellData(spell->code, level, 2));
         thinker = S_SpellChannelTargetThinker(ent, spell->code, target);
+        if (!thinker) return false;
         thinker->variation = level;
         thinker->wait = G_UnitHasFlag(target, UNIT_FLAG_PAUSED) ? 1.0f : 0.0f;
         thinker->freetime = G_Time() + (uint32_t)(delay * 1000.0f);
         thinker->think = mass_teleport_think;
+        if (spell->code == MAKEFOURCC('A','I','t','p')) {
+            channel_t *cast = G_GetChannel(thinker);
+            thinker->resources = G_UnitHasFlag(ent, UNIT_FLAG_INVULNERABLE)
+                ? MASS_TELEPORT_CASTER_WAS_INVULNERABLE : 0;
+            cast->source_item = call->source_item;
+            cast->source_item_spawn_time = call->source_item_spawn_time;
+            G_SetUnitFlag(ent, UNIT_FLAG_INVULNERABLE, true);
+        }
 
         G_SpawnOwnedAbilityEffectAtPoint(thinker, spell->code, WC3_EFFECT_AREA_EFFECT, 0, &ent->s.origin2);
         G_SpawnOwnedAbilityEffectAtPoint(thinker, spell->code, WC3_EFFECT_AREA_EFFECT, 0, &target->s.origin2);

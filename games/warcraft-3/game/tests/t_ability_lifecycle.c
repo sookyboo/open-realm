@@ -233,6 +233,33 @@ static char const review_slk[] =
     "E\n"
 ;
 
+static UnitAbilities_t town_portal_abilities = { .abilList = "AItp" };
+static char const town_portal_slk[] =
+    "ID;PWXL;N;EBB;Y2;X16\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\n"
+    "C;Y1;X4;K\"Area1\"\nC;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"DataB1\"\n"
+    "C;Y1;X7;K\"DataC1\"\nC;Y1;X8;K\"DataD1\"\nC;Y1;X16;K\"Cast1\"\n"
+    "C;Y2;X1;K\"AItp\"\nC;Y2;X2;K\"AItp\"\nC;Y2;X3;K\"structure,friend\"\n"
+    "C;Y2;X4;K1100\nC;Y2;X5;K90\nC;Y2;X6;K1\nC;Y2;X7;K0\nC;Y2;X8;K0\nC;Y2;X16;K5\nE\n";
+static char const town_portal_units_slk[] =
+    "ID;PWXL;N;EBB;Y2;X2\n"
+    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"buffType\"\n"
+    "C;Y2;X1;K\"hall\"\nC;Y2;X2;K\"townhall\"\nE\n";
+static ItemData_t town_portal_scroll_data = { .abilList = "AItp", .perishable = true, .usable = true };
+
+static edict_t *town_portal_scroll(edict_t *carrier) {
+    edict_t *item = G_Spawn();
+    item->class_id = FS_SLKKey("stp");
+    item->targtype = TARG_ITEM;
+    item->data.ItemData = &town_portal_scroll_data;
+    item_t *rec = G_AddItem(item);
+    rec->carrier = carrier;
+    rec->inventory_slot = carrier ? 0 : -1;
+    rec->charges = 1;
+    rec->in_world = !carrier;
+    return item;
+}
+
 /* Independent minimal units drive ordinary casting and the production thinker scheduler. */
 static edict_t *review_unit(uint32_t owner, float x) {
     edict_t *ent = alloc_test_unit(MAKEFOURCC('h','f','o','o'), x, 0);
@@ -847,6 +874,69 @@ TEST(wc3_ability_lifecycle, mass_teleport_delays_caps_and_excludes_allies_and_st
      * x=0, so an unmoved unit can legally occupy that point after completion. */
     T_ASSERT(G_CanRepositionUnitAt(own3, &MAKE(vec2_t, 0, 0)));
     T_ASSERT(!G_UnitHasFlag(target, UNIT_FLAG_PAUSED)); T_ASSERT(!G_GetChannel(caster) || G_GetChannel(caster)->code == 0); T_ASSERT(!thinker->inuse);
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
+}
+
+/* Town Portal's authored Cast1 is the channel duration. The hero stays
+ * protected and ordinary cancellation inputs cannot break the cast. */
+TEST(wc3_ability_lifecycle, town_portal_channels_for_authored_time_and_ignores_cancel) {
+    edict_t *caster = review_setup(), *target = review_unit(0, 2000), *scroll;
+    slkTestData_t *rows = parse_slk_string(town_portal_slk), *old = G_SetSLKRows("AbilityData", rows);
+    slkTestData_t *unit_rows = parse_slk_string(town_portal_units_slk), *old_units = G_SetSLKRows("UnitData", unit_rows);
+    caster->data.UnitAbilities = &town_portal_abilities;
+    target->class_id = FS_SLKKey("hall"); target->targtype = TARG_STRUCTURE; target->s.flags |= EF_BUILDING;
+
+    T_ASSERT(S_CastUnitTargetSpell(caster, FS_SLKKey("AItp"), target));
+    edict_t *thinker = review_thinker(caster);
+    T_NOT_NULL(thinker);
+    scroll = town_portal_scroll(caster);
+    G_GetChannel(thinker)->source_item = scroll;
+    G_GetChannel(thinker)->source_item_spawn_time = scroll->spawn_time;
+    T_EQ(thinker->freetime, G_Time() + 5000);
+    T_ASSERT(G_UnitHasFlag(caster, UNIT_FLAG_INVULNERABLE));
+    S_SpellCancelChannel(caster);
+    T_EQ(G_GetChannel(caster)->code, FS_SLKKey("AItp"));
+    T_ASSERT(thinker->inuse && G_UnitHasFlag(target, UNIT_FLAG_PAUSED));
+    level.time = thinker->freetime - 1; G_RunEntity(thinker);
+    T_FEQ(caster->s.origin2.x, 0, .001f);
+    T_ASSERT(G_UnitHasFlag(caster, UNIT_FLAG_INVULNERABLE));
+    level.time = thinker->freetime; G_RunEntity(thinker);
+    T_ASSERT(caster->s.origin2.x > 1000);
+    T_ASSERT(!G_UnitHasFlag(caster, UNIT_FLAG_INVULNERABLE));
+    T_ASSERT(!G_UnitHasFlag(target, UNIT_FLAG_PAUSED));
+    T_ASSERT(!thinker->inuse);
+    T_EQ(G_GetItem(scroll)->charges, 0);
+    T_ASSERT(G_GetItem(scroll)->pending_use_removal);
+
+    G_SetSLKRows("UnitData", old_units); free_slk_rows(unit_rows);
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
+}
+
+TEST(wc3_ability_lifecycle, town_portal_target_destruction_refunds_channel_and_restores_caster) {
+    edict_t *caster = review_setup(), *target = review_unit(0, 2000), *scroll;
+    slkTestData_t *rows = parse_slk_string(town_portal_slk), *old = G_SetSLKRows("AbilityData", rows);
+    slkTestData_t *unit_rows = parse_slk_string(town_portal_units_slk), *old_units = G_SetSLKRows("UnitData", unit_rows);
+    caster->data.UnitAbilities = &town_portal_abilities;
+    target->class_id = FS_SLKKey("hall"); target->targtype = TARG_STRUCTURE; target->s.flags |= EF_BUILDING;
+
+    T_ASSERT(S_CastUnitTargetSpell(caster, FS_SLKKey("AItp"), target));
+    edict_t *thinker = review_thinker(caster);
+    T_NOT_NULL(thinker);
+    scroll = town_portal_scroll(caster);
+    G_GetChannel(thinker)->source_item = scroll;
+    G_GetChannel(thinker)->source_item_spawn_time = scroll->spawn_time;
+    T_ASSERT(G_UnitHasFlag(caster, UNIT_FLAG_INVULNERABLE));
+    target->health.value = 0;
+    G_RunEntity(thinker);
+    T_FEQ(caster->s.origin2.x, 0, .001f);
+    T_ASSERT(!G_UnitHasFlag(caster, UNIT_FLAG_INVULNERABLE));
+    T_ASSERT(!G_UnitHasFlag(target, UNIT_FLAG_PAUSED));
+    T_ASSERT(!G_GetChannel(caster) || G_GetChannel(caster)->code == 0);
+    T_ASSERT(!thinker->inuse);
+    T_EQ(G_GetItem(scroll)->charges, 1);
+    T_ASSERT(!G_GetItem(scroll)->pending_use_removal);
+
+    G_SetSLKRows("UnitData", old_units); free_slk_rows(unit_rows);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 

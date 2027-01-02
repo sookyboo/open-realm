@@ -724,7 +724,24 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
 static umove_t spell_channel_cast_move = { "spell", ai_idle, NULL, NULL };
 static umove_t spell_support_cast_move = { "spell", ai_idle, unit_stand, NULL };
 
-void S_SpellCancelChannel(edict_t *caster) {
+static bool spell_town_portal_channel_active(edict_t *caster, channel_t const *cast) {
+    bool active = false;
+    if (!caster || !cast || cast->code != MAKEFOURCC('A','I','t','p')) return false;
+    FILTER_EDICTS(thinker, thinker->owner == caster && thinker->class_id == cast->code &&
+                  thinker->think == mass_teleport_think) {
+        channel_t const *thinker_cast = G_GetChannel(thinker);
+        edict_t *target = S_SpellChannelTarget(thinker);
+        UnitData_t const *data = target ? G_UnitData(target->class_id) : NULL;
+        if (thinker_cast && thinker_cast->serial == cast->serial && S_SpellIsAliveTarget(target) &&
+            G_UnitIsStructure(target) && data && data->buffType && !strcasecmp(data->buffType, "townhall")) {
+            active = true;
+            break;
+        }
+    }
+    return active;
+}
+
+static void spell_clear_channel(edict_t *caster) {
     channel_t *cast = G_GetChannel(caster);
     uint32_t code;
     if (!caster || !cast || !cast->code) return;
@@ -738,6 +755,16 @@ void S_SpellCancelChannel(edict_t *caster) {
     }
     if (caster->currentmove == &spell_channel_cast_move && caster->stand)
         caster->stand(caster);
+}
+
+void S_SpellCancelChannel(edict_t *caster) {
+    channel_t *cast = G_GetChannel(caster);
+    if (!caster || !cast || !cast->code) return;
+    /* AItp is locked until its target Town Hall is destroyed or the cast
+     * completes. Movement, Stop, stun and other cancellation requests cannot
+     * interrupt its five-second channel. */
+    if (spell_town_portal_channel_active(caster, cast)) return;
+    spell_clear_channel(caster);
 }
 
 /* Delayed ability helpers that retain edict pointers use channel_t as a save-safe
@@ -824,7 +851,7 @@ void S_SpellEndChannel(edict_t *ent) {
     channel_t *cast = G_GetChannel(caster);
     if (caster && cast && cast->code == ent->class_id &&
         cast->serial == G_GetChannel(ent)->serial)
-        S_SpellCancelChannel(caster);
+        spell_clear_channel(caster);
     G_FreeEdict(ent);
 }
 
@@ -836,6 +863,11 @@ void spell_run_frame(edict_t *ent) {
     channel_t *cast = G_GetChannel(ent);
     if (!cast || !cast->code)
         return;
+
+    /* Town Portal's caster is protected and its channel is not interrupted by
+     * status or movement. Its target thinker ends the channel on completion or
+     * when the Town Hall is destroyed. */
+    if (spell_town_portal_channel_active(ent, cast)) return;
 
     /* Stun or death interrupts channel. */
     if (unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsSilenced(ent) || M_IsDead(ent)) {
@@ -857,8 +889,10 @@ void spell_run_frame(edict_t *ent) {
  * queries. Ignoring cooldown never bypasses mana or gameplay disable states. */
 static bool spell_activation_check(edict_t *clent, edict_t *caster, uint32_t code,
                                    uint32_t level, bool ignore_cooldown, edict_t *source_item) {
+    channel_t const *active_channel = G_GetChannel(caster);
     if (!S_SpellIsAliveTarget(caster) || unit_hasstatusstate(caster, WC3_STATUS_STATE_STUNNED) || S_UnitPolymorphed(caster) ||
         S_UnitIsCycloned(caster)) return false;
+    if (spell_town_portal_channel_active(caster, active_channel)) return false;
     if (S_UnitIsSilenced(caster)) {
         if (clent) G_ShowCommandErrorText(clent, "Silenced.");
         return false;
@@ -1070,7 +1104,12 @@ static bool spell_execute_unit_target(spellUnitTargetParams_t const *params, edi
     if (!blocked) spell_begin_cast_animation(params->caster, &item, &st);
     if (!blocked) spell_publish_effect(params->caster, params->code, st);
     bool const executed = blocked || S_AbilityMessage(params->caster, A_EXECUTE, &call);
-    if (executed && params->source_item) G_CompleteItemUse(params->caster, params->source_item);
+    if (executed && params->source_item) {
+        /* Town Portal consumes its scroll only after successful arrival. The
+         * channel thinker owns its item identity while it is pending. */
+        if (params->code != MAKEFOURCC('A','I','t','p'))
+            G_CompleteItemUse(params->caster, params->source_item);
+    }
     /* Existing unit spells historically accepted the order once validation and
      * commit succeeded even if a handler returned false from A_EXECUTE. Item
      * casts additionally need a positive execution result before consuming. */
