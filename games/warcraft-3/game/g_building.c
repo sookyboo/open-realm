@@ -1095,6 +1095,12 @@ static bool G_UnitTypeIsHero(uint32_t type_id) {
     return G_BalanceIsHero(balance);
 }
 
+bool G_FirstAltarHeroIsFree(gameClient_t *client, edict_t const *producer, uint32_t hero_id) {
+    return client && producer && producer->s.player == client->ps.number &&
+        G_UnitCanReviveHeroes(producer) && G_UnitTypeIsHero(hero_id) &&
+        G_PlayerHeroRecruitmentCount(client) == 0;
+}
+
 static bool G_UnitTypeSatisfiesRequirement_r(uint32_t type_id, uint32_t requirement_id,
                                                uint32_t *visited, uint32_t visited_count) {
     UnitProfile_t const *profile;
@@ -1319,6 +1325,15 @@ bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t r
     return G_RequirementsSatisfied(client, hero_id, reason, reason_size);
 }
 
+static bool G_ProductionFoodAvailable(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
+    UnitBalance_t const *b = G_UnitBalance(type_id);
+    if (!G_PlayerHasFoodFor(client, MAX(0, b->foodUsed))) {
+        if (reason && reason_size) snprintf(reason, reason_size, "%s", G_FoodCommandErrorKey(client, MAX(0, b->foodUsed)));
+        return false;
+    }
+    return true;
+}
+
 static bool G_ProductionResourcesAvailable(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
     UnitBalance_t const *b = G_UnitBalance(type_id);
 
@@ -1331,11 +1346,7 @@ static bool G_ProductionResourcesAvailable(gameClient_t *client, uint32_t type_i
         if (reason && reason_size) snprintf(reason, reason_size, "Nolumber");
         return false;
     }
-    if (!G_PlayerHasFoodFor(client, MAX(0, b->foodUsed))) {
-        if (reason && reason_size) snprintf(reason, reason_size, "%s", G_FoodCommandErrorKey(client, MAX(0, b->foodUsed)));
-        return false;
-    }
-    return true;
+    return G_ProductionFoodAvailable(client, type_id, reason, reason_size);
 }
 
 buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker, uint32_t building_id,
@@ -1376,7 +1387,9 @@ buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *produc
             return BUILD_COMMAND_DISABLED;
         }
     }
-    if (!G_ProductionResourcesAvailable(client, unit_id, reason, reason_size)) {
+    if (G_FirstAltarHeroIsFree(client, producer, unit_id)) {
+        if (!G_ProductionFoodAvailable(client, unit_id, reason, reason_size)) return BUILD_COMMAND_UNAFFORDABLE;
+    } else if (!G_ProductionResourcesAvailable(client, unit_id, reason, reason_size)) {
         return BUILD_COMMAND_UNAFFORDABLE;
     }
     return BUILD_COMMAND_AVAILABLE;

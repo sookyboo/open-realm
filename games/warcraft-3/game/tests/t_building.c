@@ -4443,6 +4443,81 @@ TEST(wc3_building, hero_train_requirements_follow_owner_hero_tiers) {
     free_slk_rows(profile_rows); free_slk_rows(balance_rows);
 }
 
+TEST(wc3_building, first_altar_hero_is_free_and_later_heroes_are_paid) {
+    static char const balance_slk[] =
+        "C;Y1;X1;K\"unitBalanceID\"\n"
+        "C;Y1;X2;K\"goldcost\"\n"
+        "C;Y1;X3;K\"lumbercost\"\n"
+        "C;Y1;X4;K\"realHP\"\n"
+        "C;Y1;X5;K\"STR\"\n"
+        "C;Y1;X6;K\"fused\"\n"
+        "C;Y2;X1;K\"H001\"\n"
+        "C;Y2;X2;K425\n"
+        "C;Y2;X3;K100\n"
+        "C;Y2;X4;K500\n"
+        "C;Y2;X5;K18\n"
+        "C;Y2;X6;K5\n"
+        "E\n";
+    static char const profile_slk[] =
+        "C;Y1;X1;K\"id\"\n"
+        "C;Y2;X1;K\"H001\"\n"
+        "E\n";
+    gameClient_t *client = &game.clients[0];
+    gameClient_t *other_client = &game.clients[1];
+    edict_t *altar, *second_altar, *other_producer, *other_player_altar;
+    UnitProfile_t altar_profile = { .trains = "H001", .revive = "1" };
+    UnitProfile_t other_profile = { .trains = "H001" };
+    slkTestData_t *balance_rows = parse_slk_string(balance_slk);
+    slkTestData_t *profile_rows = parse_slk_string(profile_slk);
+    slkTestData_t *old_balance = G_SetSLKRows("UnitBalance", balance_rows);
+    slkTestData_t *old_profile = G_SetProfileRows(profile_rows);
+    uint32_t const hero = MAKEFOURCC('H','0','0','1');
+
+    altar = alloc_test_unit(MAKEFOURCC('h','a','l','t'), 0, 0);
+    altar->data.UnitProfile = &altar_profile;
+    altar->s.player = client->ps.number;
+    second_altar = alloc_test_unit(MAKEFOURCC('h','a','l','t'), 64, 0);
+    second_altar->data.UnitProfile = &altar_profile;
+    second_altar->s.player = client->ps.number;
+    other_producer = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 128, 0);
+    other_producer->data.UnitProfile = &other_profile;
+    other_producer->s.player = client->ps.number;
+    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
+    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
+    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 0;
+
+    T_EQ(G_GetTrainCommandState(client, other_producer, hero, NULL, 0), BUILD_COMMAND_UNAFFORDABLE);
+    T_EQ(G_GetTrainCommandState(client, altar, hero, NULL, 0), BUILD_COMMAND_UNAFFORDABLE);
+    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
+    T_EQ(G_GetTrainCommandState(client, altar, hero, NULL, 0), BUILD_COMMAND_AVAILABLE);
+    T_ASSERT(SP_TrainUnit(altar, hero));
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 0);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 5);
+
+    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 425;
+    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 100;
+    T_EQ(G_GetTrainCommandState(client, second_altar, hero, NULL, 0), BUILD_COMMAND_AVAILABLE);
+    T_ASSERT(SP_TrainUnit(second_altar, hero));
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 0);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 10);
+
+    other_player_altar = alloc_test_unit(MAKEFOURCC('h','a','l','t'), 192, 0);
+    other_player_altar->data.UnitProfile = &altar_profile;
+    other_player_altar->s.player = other_client->ps.number;
+    other_client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
+    other_client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
+    other_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
+    T_EQ(G_GetTrainCommandState(other_client, other_player_altar, hero, NULL, 0), BUILD_COMMAND_AVAILABLE);
+    T_ASSERT(SP_TrainUnit(other_player_altar, hero));
+    T_EQ(other_client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 0);
+    T_EQ(other_client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
+
+    G_SetProfileRows(old_profile); G_SetSLKRows("UnitBalance", old_balance);
+    free_slk_rows(profile_rows); free_slk_rows(balance_rows);
+}
+
 TEST(wc3_building, train_command_state_reports_food_shortage) {
     gameClient_t *client = &game.clients[0];
     edict_t *producer = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 0, 0);

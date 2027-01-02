@@ -782,7 +782,7 @@ bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
         return false;
     }
     player = G_GetPlayerByNumber(townhall->s.player);
-    if (player_pay(player, class_id)) {
+    if (G_FirstAltarHeroIsFree(client, townhall, class_id) || player_pay(player, class_id)) {
         unit_build(townhall, class_id);
         if (clent) {
             Get_Portrait_f(clent);
