@@ -21,10 +21,115 @@ static void dialog_test_capture_write(pfWriteType_t type, void const *data) {
     else dialog_open_count += type == PF_LONG && value == WC3_JASS_DIALOG_WINDOW, dialog_write_state = 0;
 }
 static int dialog_test_image(cstring_t path) { return path && *path ? 1 : 0; }
+static sessionAction_t dialog_session_action;
+static char dialog_session_argument[MAX_PATHLEN];
+static void dialog_test_request_session(sessionAction_t action, cstring_t argument) {
+    dialog_session_action = action;
+    strlcpy(dialog_session_argument, argument ? argument : "", sizeof(dialog_session_argument));
+}
 static uint32_t dialog_test_frame_count(void) {
     uint32_t count = 0;
     FOR_LOOP(i, MAX_UI_CLASSES) if (frames[i].inuse) ++count;
     return count;
+}
+
+TEST(wc3_dialog, quit_button_without_jass_action_requests_score_transition) {
+    jassDialog_t *dialog;
+    jassDialogButton_t *button;
+    setup_test_world();
+    G_TestResetScoreTransition();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        " local dialog d = DialogCreate()\n"
+        " local button q = DialogAddQuitButton(d, true, \"Quit\", 0)\n"
+        " local trigger t = CreateTrigger()\n"
+        " call TriggerRegisterDialogButtonEvent(t, q)\n"
+        "endfunction\n"));
+    dialog = G_JassDialog(level.dialogs);
+    button = G_JassDialogButton(level.dialog_buttons);
+    T_NOT_NULL(dialog); T_NOT_NULL(button);
+    game.clients[0].ps.number = 0;
+    g_edicts[0].client = game.clients;
+    dialog->visible_players = 1;
+
+    G_JassDialogClick(g_edicts, dialog->id, button->id);
+
+    T_ASSERT(G_ScoreTransitionPending());
+    T_EQ(level.events.write, level.events.read + 1);
+    G_TestResetScoreTransition();
+}
+
+TEST(wc3_dialog, quit_button_without_jass_action_honors_no_score_flag) {
+    void (*old_request_session)(sessionAction_t, cstring_t) = gi.RequestSession;
+    jassDialog_t *dialog;
+    jassDialogButton_t *button;
+    char old_map[MAX_PATHLEN];
+    setup_test_world();
+    G_TestResetScoreTransition();
+    strlcpy(old_map, level.map_path, sizeof(old_map));
+    strlcpy(level.map_path, "Maps\\Custom\\QuitTest.w3x", sizeof(level.map_path));
+    dialog_session_action = SESSION_NONE;
+    dialog_session_argument[0] = '\0';
+    gi.RequestSession = dialog_test_request_session;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        " local dialog d = DialogCreate()\n"
+        " local button q = DialogAddQuitButton(d, false, \"Quit\", 0)\n"
+        " local trigger t = CreateTrigger()\n"
+        " call TriggerRegisterDialogButtonEvent(t, q)\n"
+        "endfunction\n"));
+    dialog = G_JassDialog(level.dialogs);
+    button = G_JassDialogButton(level.dialog_buttons);
+    T_NOT_NULL(dialog); T_NOT_NULL(button);
+    game.clients[0].ps.number = 0;
+    g_edicts[0].client = game.clients;
+    dialog->visible_players = 1;
+
+    G_JassDialogClick(g_edicts, dialog->id, button->id);
+
+    T_EQ(dialog_session_action, SESSION_MENU);
+    T_STREQ(dialog_session_argument, "menu_main");
+    T_ASSERT(!G_ScoreTransitionPending());
+    gi.RequestSession = old_request_session;
+    strlcpy(level.map_path, old_map, sizeof(level.map_path));
+}
+
+TEST(wc3_dialog, quit_button_with_jass_action_leaves_behavior_to_script) {
+    jassDialog_t *dialog;
+    jassDialogButton_t *button;
+    setup_test_world();
+    G_TestResetScoreTransition();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        " integer quitActions = 0\n"
+        "endglobals\n"
+        "function onQuit takes nothing returns nothing\n"
+        " set quitActions = quitActions + 1\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        " local dialog d = DialogCreate()\n"
+        " local button q = DialogAddQuitButton(d, true, \"Quit\", 0)\n"
+        " local trigger t = CreateTrigger()\n"
+        " call TriggerRegisterDialogButtonEvent(t, q)\n"
+        " call TriggerAddAction(t, function onQuit)\n"
+        "endfunction\n"
+        "function verify takes nothing returns nothing\n"
+        " call BJassAssert(quitActions == 1, \"authored quit action ran once\")\n"
+        "endfunction\n"));
+    dialog = G_JassDialog(level.dialogs);
+    button = G_JassDialogButton(level.dialog_buttons);
+    T_NOT_NULL(dialog); T_NOT_NULL(button);
+    game.clients[0].ps.number = 0;
+    g_edicts[0].client = game.clients;
+    dialog->visible_players = 1;
+
+    G_JassDialogClick(g_edicts, dialog->id, button->id);
+    T_ASSERT(!G_ScoreTransitionPending());
+    G_RunEvents();
+    jass_runevents(level.vm);
+    jass_callbyname(level.vm, "verify", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_ASSERT(!G_ScoreTransitionPending());
 }
 
 TEST(wc3_dialog, create_add_clear_destroy_retains_stable_handles) {

@@ -47,11 +47,13 @@ A choice is one-shot per `DialogDisplay` call. Re-display is allowed and does no
 recreate the JASS handles. A new dialog shown to the same player replaces the
 previous active choice and clears its authoritative visible bit.
 
+Quit buttons retain their quit and score-screen metadata. A matching dialog
+trigger with a JASS action owns the behavior; when there is no matching action,
+the server applies the button's end-game policy directly, including the
+requested score-screen transition.
+
 ## Deliberate remaining compatibility work
 
-* `DialogAddQuitButton` creates an ordinary selectable button carrying the
-  quit and score-screen metadata. The retail-specific quit/end-game transition
-  and score-screen policy are not implemented here.
 * Button hotkeys are stored, but the generic `svc_window` keyboard shortcut
   routing is not implemented. Mouse input is supported.
 * UI emits at most 12 buttons in a window; omitted choices are reported to

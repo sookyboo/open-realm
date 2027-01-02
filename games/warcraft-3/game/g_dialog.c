@@ -198,11 +198,18 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
     DialogDebug("click dialog=%u button=%u player=%u label=\"%s\"", dialog_id, button_id, player, button->text);
     dialog->visible_players &= ~(1u << player); /* reject duplicate commands */
     uint32_t published = 0;
+    bool has_jass_action = false;
     FOR_EACH_EVENT(registration) {
         if (!registration->trigger || registration->dialog_id != dialog_id) continue;
         if (registration->type != EVENT_DIALOG_CLICK &&
             registration->type != EVENT_DIALOG_BUTTON_CLICK) continue;
         if (registration->button_id && registration->button_id != button_id) continue;
+        FOR_EACH_LIST(gTriggerAction_t, action, registration->trigger->actions) {
+            if (action->func) {
+                has_jass_action = true;
+                break;
+            }
+        }
         gameEvent_t *event = G_PublishEvent(NULL, registration->type);
         if (!event) break;
         event->responseTo = registration;
@@ -212,6 +219,11 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
         ++published;
     }
     DialogDebug("click dispatched dialog=%u button=%u player=%u events=%u", dialog_id, button_id, player, published);
+    if (button->quit) {
+        if (!has_jass_action) {
+            G_RequestEndGame(button->score_screen);
+        }
+    }
     /* Blizzard's single-player result dialogs pause simulation before the
      * player chooses. Their button callbacks therefore cannot wait for the
      * ordinary next-frame event pass. Drain the published choice now, just as
@@ -221,8 +233,8 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
         G_RunEvents();
         jass_runevents(level.vm);
     }
-    /* Quit buttons are tracked as distinct choices; retail end-game policy
-     * must be implemented separately, not guessed from a client UI callback. */
+    /* Buttons with authored JASS actions keep their script-defined behavior.
+     * A quit button with no action uses the native end-game policy above. */
 }
 
 static void DialogStyleText(frameDef_t *frame) {

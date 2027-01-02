@@ -243,7 +243,7 @@ movie unlock persistence and camera-button rows remain follow-up work. See [pre-
 independently. See [Game difficulty](../../docs/games/warcraft-3/game-difficulty.md) for initialization,
 preference persistence and remaining restart/save-load gaps.
 
-The generic `Dialog*` and dialog/button event natives now have bounded registries, server-authoritative click dispatch, and local modal-window presentation. `DialogAddQuitButton` creates handles but its quit policy remains incomplete; see [JASS dialogs](../../docs/games/warcraft-3/jass-dialogs.md). Still incomplete: pixel-accurate retail score-screen field binding, Reduce Difficulty/observer-on-death result policy, and result-dialog ownership of single-player modal pausing. The score-screen modal uses the existing pause model.
+The generic `Dialog*` and dialog/button event natives now have bounded registries, server-authoritative click dispatch, and local modal-window presentation. `DialogAddQuitButton` retains its quit/score-screen metadata and applies the end-game policy when no matching JASS action exists; see [JASS dialogs](../../docs/games/warcraft-3/jass-dialogs.md). Still incomplete: pixel-accurate retail score-screen field binding, Reduce Difficulty/observer-on-death result policy, and result-dialog ownership of single-player modal pausing. The score-screen modal uses the existing pause model.
 
 Player-score accounting now supplies the engine-side foundation for that future screen. `GetPlayerScore` is
 registered and reports completed training/construction, unit/Hero/building kill credit, food maxima, item pickups,
