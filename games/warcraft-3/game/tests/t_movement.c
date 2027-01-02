@@ -6583,7 +6583,7 @@ TEST(wc3_movement, gold_mine_partial_final_trip_depletes_and_rejects_waiter) {
 TEST(wc3_movement, haunted_mine_uses_acolyte_ring_slots_and_parent_gold) {
     slkTestData_t *rows, *old_abilities;
     gameClient_t *client;
-    edict_t *parent, *haunted, *first, *second;
+    edict_t *parent, *haunted, *first, *second, *third;
 
     reset_entities();
     setup_test_world();
@@ -6593,29 +6593,48 @@ TEST(wc3_movement, haunted_mine_uses_acolyte_ring_slots_and_parent_gold) {
     haunted = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 0.0f, 0.0f);
     first = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.0f, 0.0f);
     second = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.0f, 0.0f);
+    third = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.0f, 0.0f);
     setup_test_goldmine(parent, &test_goldmine_stock, 100);
     haunted->data.UnitAbilities = &test_haunted_mine;
     haunted->health.value = haunted->health.max_value = 1000.0f;
-    first->data.UnitAbilities = second->data.UnitAbilities = &test_acolyte_harvest;
-    haunted->s.player = first->s.player = second->s.player = client->ps.number;
-    first->stand = second->stand = unit_stand;
-    first->collision = second->collision = 16.0f;
-    first->unitinfo.MoveSpeed = second->unitinfo.MoveSpeed = 100.0f;
-    unit_stand(first); unit_stand(second);
+    first->data.UnitAbilities = second->data.UnitAbilities = third->data.UnitAbilities = &test_acolyte_harvest;
+    haunted->s.player = first->s.player = second->s.player = third->s.player = client->ps.number;
+    first->stand = second->stand = third->stand = unit_stand;
+    first->collision = second->collision = third->collision = 16.0f;
+    first->unitinfo.MoveSpeed = second->unitinfo.MoveSpeed = third->unitinfo.MoveSpeed = 100.0f;
+    unit_stand(first); unit_stand(second); unit_stand(third);
 
     T_ASSERT(S_MineOverlayBind(haunted, parent));
     T_ASSERT(parent->s.renderfx & RF_HIDDEN);
     T_ASSERT(G_UnitHasFlag(parent, UNIT_FLAG_PAUSED));
     T_ASSERT(S_AcolyteHarvestOrder(first, haunted));
     T_ASSERT(S_AcolyteHarvestOrder(second, haunted));
+    T_ASSERT(S_AcolyteHarvestOrder(third, haunted));
     first->currentmove->think(first);
     second->currentmove->think(second);
+    third->currentmove->think(third);
     T_ASSERT(S_AcolyteHarvestIsActive(first));
     T_ASSERT(S_AcolyteHarvestIsActive(second));
+    T_ASSERT(S_AcolyteHarvestIsActive(third));
     T_ASSERT(G_GetAcolyteMine(first)->slot != G_GetAcolyteMine(second)->slot);
+    T_EQ(G_GetAcolyteMine(first)->slot, 0);
+    T_EQ(G_GetAcolyteMine(second)->slot, 1);
+    T_EQ(G_GetAcolyteMine(third)->slot, 2);
     T_ASSERT(!(first->s.renderfx & RF_HIDDEN));
     T_ASSERT(!(second->s.renderfx & RF_HIDDEN));
     T_STREQ(first->currentmove->animation, "stand work");
+    {
+        vec2_t const first_to_mine = Vector2_sub(&haunted->s.origin2, &first->s.origin2);
+        vec2_t const second_to_mine = Vector2_sub(&haunted->s.origin2, &second->s.origin2);
+        vec2_t const third_to_mine = Vector2_sub(&haunted->s.origin2, &third->s.origin2);
+        vec2_t const first_facing = { cosf(first->s.angle), sinf(first->s.angle) };
+        vec2_t const second_facing = { cosf(second->s.angle), sinf(second->s.angle) };
+        vec2_t const third_facing = { cosf(third->s.angle), sinf(third->s.angle) };
+        T_FEQ(Vector2_dot(&first_facing, &first_to_mine) / Vector2_len(&first_to_mine), 1.0f, 0.001f);
+        T_FEQ(Vector2_dot(&second_facing, &second_to_mine) / Vector2_len(&second_to_mine), 1.0f, 0.001f);
+        T_FEQ(Vector2_dot(&third_facing, &third_to_mine) / Vector2_len(&third_to_mine), 1.0f, 0.001f);
+    }
+    unit_stand(third); /* Leave two workers assigned for the mine-income assertion below. */
 
     /* Five authored slots with two active Acolytes use integer multiplier 2. */
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;

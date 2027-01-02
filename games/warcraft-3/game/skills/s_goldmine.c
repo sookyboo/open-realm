@@ -1088,6 +1088,8 @@ static void acolyte_snap_to_slot(edict_t *worker) {
     worker->s.origin.x = point.x;
     worker->s.origin.y = point.y;
     worker->s.origin.z = CM_GetHeightAtPoint(point.x, point.y);
+    worker->s.angle = atan2f(mine->s.origin2.y - point.y, mine->s.origin2.x - point.x);
+    if (worker->movement) worker->movement->heading = worker->s.angle;
     gi.LinkEntity(worker);
 }
 
