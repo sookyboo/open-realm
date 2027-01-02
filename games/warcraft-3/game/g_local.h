@@ -4248,6 +4248,7 @@ void G_InitPlayerAlliances(mapInfo_t const *);
 void G_SetPlayerAlliance(player_t const *, player_t const *, PLAYERALLIANCE, bool);
 bool G_GetPlayerAlliance(player_t const *, player_t const *, PLAYERALLIANCE);
 bool G_PlayerTreatsPlayerAsAlly(uint32_t, uint32_t);
+bool G_PlayerIsNeutral(uint32_t);
 selectionRelation_t G_PlayerRelation(uint32_t, uint32_t);
 
 // m_unit.c

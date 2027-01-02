@@ -823,7 +823,7 @@ TEST(wc3_spell, relationship_uses_passive_alliance_not_other_flags) {
 	G_SetPlayerAlliance(&game.clients[0].ps,
 	                    &game.clients[PLAYER_NEUTRAL_PASSIVE].ps,
 	                    ALLIANCE_PASSIVE, false);
-	T_ASSERT(S_SpellIsEnemy(caster, target));
+	T_ASSERT(!S_SpellIsEnemy(caster, target));
 	T_ASSERT(!S_SpellIsFriend(caster, target));
 }
 

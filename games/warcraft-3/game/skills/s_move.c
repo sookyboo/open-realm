@@ -2202,8 +2202,8 @@ bool move_is_settled_near_goal(edict_t *ent, float distance, float move_distance
 }
 
 /* Unit-target Move/Smart is a persistent follow order rather than a snapshot
- * point move. Keep the target entity authoritative so a moving ally can be
- * tracked and the retained goal can be resumed after opportunistic combat. */
+ * point move. Keep the target entity authoritative so a moving ally or neutral
+ * unit can be tracked and the retained goal can resume after opportunistic combat. */
 static bool follow_target_is_valid(edict_t const *self, edict_t const *target) {
     uint32_t owner;
 
@@ -2221,7 +2221,8 @@ static bool follow_target_is_valid(edict_t const *self, edict_t const *target) {
         level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
         return false;
     }
-    return G_PlayerTreatsPlayerAsAlly(self->s.player, owner);
+    selectionRelation_t const relation = G_PlayerRelation(self->s.player, owner);
+    return relation == SELECT_RELATION_FRIEND || relation == SELECT_RELATION_NEUTRAL;
 }
 
 static bool follow_can_auto_attack(edict_t const *self) {

@@ -12,24 +12,23 @@ visible/selectable -> relationship presentation -> control authority
 
 - `G_UnitCanBeSelected(client, ent)` accepts a live `SVF_MONSTER` that is in use, not hidden, not `EF_NOT_SELECTABLE`, and actively visible through `G_FowPlayerCanHoverEntity`.
 - `G_SelectionRelation(viewer, ent)` returns friend, neutral, or enemy independently of command authority.
-- `G_UnitCanControl(client, ent)` is a pure authority check: it accepts locally owned units and passive allies that grant basic or advanced shared control, independent of fog/hover/selectability state. Active selection/order paths separately reject dead, hidden, and unselectable entities. Reserved neutral owners use the same alliance table; their default state simply does not grant shared control.
+- `G_UnitCanControl(client, ent)` is a pure authority check: it accepts locally owned units and passive allies that grant basic or advanced shared control, independent of fog/hover/selectability state. Active selection/order paths separately reject dead, hidden, and unselectable entities. Neutral owners do not become allies or grant shared control by default.
 - `G_UnitCanSpendResources` additionally requires advanced sharing for allied production, research, upgrades, construction, revival and their cancellation. See [Team Resources and Advanced Control](team-resources.md) for the covered command paths and known UI gaps.
 - Alliance state is directional, matching the JASS `SetPlayerAlliance(source, other, type, value)` contract. `G_SetPlayerAlliance` changes only `level.alliances[source][other]`; callers that want mutual alliance must set both directions. Friend/enemy tests use `ALLIANCE_PASSIVE` specifically—shared vision, shared XP, or shared-control bits by themselves do not make a hostile unit friendly.
 
-`G_InitPlayerAlliances()` establishes Warcraft's map-start defaults before map
-script execution. Reserved `PLAYER_NEUTRAL_PASSIVE` (15) receives a bilateral
-`ALLIANCE_PASSIVE` relation with every player. Ordinary W3I slots below the four
-reserved neutral owners whose `playerType == kPlayerTypeNeutral` receive the same
-bilateral passive defaults. `PLAYER_NEUTRAL_AGGRESSIVE` (12), Neutral Victim
-(13), and Neutral Extra (14) are not made passive allies by that rule. These are
-initial values, not permanent owner-ID exceptions: later `SetPlayerAlliance`
-calls may revoke Neutral Passive friendship or ally Neutral Aggressive.
+`G_InitPlayerAlliances()` clears map-start alliance state before map-script
+execution. Neutral Passive (15) and W3I slots with `playerType ==
+kPlayerTypeNeutral` are neutral relationships, not default passive alliances.
+This distinction lets stock melee JASS exclude neutral-owned structures when it
+counts allied structures. `G_PlayerRelation()` keeps these owners neutral for
+selection and hostility checks. Automatic acquisition ignores neutral targets;
+an explicit Attack order can still target Neutral Passive. Maps can still set
+directional alliance bits explicitly with `SetPlayerAlliance`.
 
-Relationship consumers use `G_PlayerTreatsPlayerAsAlly(source, other)`. The
-arguments are deliberately directional: the acting/querying player is the
-source and the target unit's owner is the other player. JASS `IsUnitAlly` and
-`IsUnitEnemy`, Smart orders, Follow, spell relationship checks, selection-ring
-classification, and automatic acquisition use that same direction.
+`G_PlayerTreatsPlayerAsAlly(source, other)` checks actual directional passive
+alliance state. `G_PlayerRelation()` adds the neutral category so JASS enemy
+queries, Smart/Follow, spell checks, selection rings, and automatic acquisition
+do not collapse neutral owners into either allies or enemies.
 
 This means a visible foreign unit may be inspected without giving the viewer ownership or order authority.
 
@@ -203,10 +202,9 @@ double-click chain.
 | non-passive relationship | `EF_HOSTILE` | red |
 
 The commonly visible reserved neutral player slots are
-`PLAYER_NEUTRAL_AGGRESSIVE == 12` and `PLAYER_NEUTRAL_PASSIVE == 15`. Their
-usual red/yellow presentation comes from the default alliance matrix, not a
-hard-coded color exception, so map scripts can change the relationship at
-runtime.
+`PLAYER_NEUTRAL_AGGRESSIVE == 12` and `PLAYER_NEUTRAL_PASSIVE == 15`. Neutral
+presentation comes from the three-way relationship classification; it does not
+require an alliance bit. Active player alliance changes remain directional.
 
 `renderer/r_ents.c` uses the same flags for both hover and full selected circles. The selection-circle texture and radius remain the existing WC3 data/model choice; persistent selected/hover relationship colours are currently renderer constants rather than `SelectionCircle/ColorFriend`, `ColorNeutral`, and `ColorEnemy` skin data. Smart/right-click target acknowledgement is separate: it resolves the relationship through `G_SelectionRelation`, reads the exact `SelectionCircle` palette from `UI\MiscData.txt`, and sends that colour through the generic transient widget-indicator path. See [Command feedback](command-feedback.md).
 
@@ -258,8 +256,9 @@ the last order issued: a Shift successor does not take effect early. That
 order is saved with the unit, so the distinction survives a load.
 Smart follow may still auto-acquire and resume after a combat detour.
 Point Move, Attack-Move, Patrol, Stop, Hold Position and an accepted explicit
-target Attack replace the persistent follow goal. Smart on Neutral Passive
-units continues to depend on the directional passive alliance.
+target Attack replace the persistent follow goal. Smart and automatic
+acquisition treat Neutral Passive as non-hostile independently of alliance
+state; an explicit Attack order remains available.
 Regression cases: `wc3_order_lifecycle.move_follow_*`.
 
 `Get_Commands_f` clears the command card for a selected unit that the local player cannot control. A foreign building may still use the ordinary inspection panel, but its production queue is not serialized to the viewer. Shared-control units retain command-card access.

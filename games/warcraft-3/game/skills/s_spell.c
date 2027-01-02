@@ -400,7 +400,7 @@ bool S_SpellIsEnemy(edict_t *caster, edict_t *target) {
         level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
         return false;
     }
-    return !G_PlayerTreatsPlayerAsAlly(caster->s.player, owner);
+    return G_PlayerRelation(caster->s.player, owner) == SELECT_RELATION_ENEMY;
 }
 
 bool S_SpellIsFriend(edict_t *caster, edict_t *target) {
@@ -417,7 +417,7 @@ bool S_SpellIsFriend(edict_t *caster, edict_t *target) {
         level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
         return false;
     }
-    return G_PlayerTreatsPlayerAsAlly(caster->s.player, owner);
+    return G_PlayerRelation(caster->s.player, owner) == SELECT_RELATION_FRIEND;
 }
 
 bool S_SpellTargetHasToken(cstring_t targets, cstring_t full, cstring_t short_name) {

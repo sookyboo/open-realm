@@ -1061,7 +1061,7 @@ uint32_t IsUnitEnemy(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     if (!whichUnit || !whichPlayer) return jass_pushboolean(j, 0);
     return jass_pushboolean(j,
-        !G_PlayerTreatsPlayerAsAlly(PLAYER_NUM(whichPlayer), whichUnit->s.player));
+        G_PlayerRelation(PLAYER_NUM(whichPlayer), whichUnit->s.player) == SELECT_RELATION_ENEMY);
 }
 uint32_t IsUnitVisible(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

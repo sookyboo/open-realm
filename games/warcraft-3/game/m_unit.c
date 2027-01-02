@@ -663,7 +663,7 @@ static bool unit_smart_target_is_enemy(edict_t *self, edict_t *target) {
         level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
         return false;
     }
-    return !G_PlayerTreatsPlayerAsAlly(self->s.player, owner);
+    return G_PlayerRelation(self->s.player, owner) == SELECT_RELATION_ENEMY;
 }
 
 static bool unit_smart_target_is_followable(edict_t *self, edict_t *target) {
@@ -680,7 +680,8 @@ static bool unit_smart_target_is_followable(edict_t *self, edict_t *target) {
         level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
         return false;
     }
-    return G_PlayerTreatsPlayerAsAlly(self->s.player, owner);
+    selectionRelation_t const relation = G_PlayerRelation(self->s.player, owner);
+    return relation == SELECT_RELATION_FRIEND || relation == SELECT_RELATION_NEUTRAL;
 }
 
 static bool unit_order_name_valid(cstring_t order) {

@@ -703,31 +703,8 @@ void G_RemoveQuest(quest_t *quest) {
 }
 
 void G_InitPlayerAlliances(mapInfo_t const *mapinfo) {
-    uint32_t const passive = 1u << ALLIANCE_PASSIVE;
-
+    (void)mapinfo;
     memset(level.alliances, 0, sizeof(level.alliances));
-
-    /* Warcraft's reserved Neutral Passive owner is mutually passive-allied
-     * with every player.  Keep this in the normal directional alliance table
-     * so triggers can subsequently revoke/change the relation instead of
-     * relying on owner-ID special cases in every consumer. */
-    FOR_LOOP(player, MAX_PLAYERS) {
-        level.alliances[player][PLAYER_NEUTRAL_PASSIVE] |= passive;
-        level.alliances[PLAYER_NEUTRAL_PASSIVE][player] |= passive;
-    }
-
-    /* Ordinary W3I player slots controlled by MAP_CONTROL_NEUTRAL receive the
-     * same bilateral passive alliance defaults.  The four reserved neutral
-     * slots have distinct Warcraft semantics; only Neutral Passive is covered
-     * above, so do not turn Neutral Aggressive/Victim/Extra into allies here. */
-    if (!mapinfo) return;
-    FOR_LOOP(neutral, PLAYER_NEUTRAL_AGGRESSIVE) {
-        if (mapinfo->players[neutral].playerType != kPlayerTypeNeutral) continue;
-        FOR_LOOP(player, MAX_PLAYERS) {
-            level.alliances[neutral][player] |= passive;
-            level.alliances[player][neutral] |= passive;
-        }
-    }
 }
 
 void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE type, bool value) {
@@ -767,13 +744,17 @@ bool G_PlayerTreatsPlayerAsAlly(uint32_t source, uint32_t other) {
     return (level.alliances[source][other] & (1u << ALLIANCE_PASSIVE)) != 0;
 }
 
+bool G_PlayerIsNeutral(uint32_t player) {
+    if (player == PLAYER_NEUTRAL_PASSIVE) return true;
+    return player < PLAYER_NEUTRAL_AGGRESSIVE && level.mapinfo &&
+           level.mapinfo->players[player].playerType == kPlayerTypeNeutral;
+}
+
 selectionRelation_t G_PlayerRelation(uint32_t source, uint32_t other) {
     if (source >= MAX_PLAYERS || other >= MAX_PLAYERS) return SELECT_RELATION_ENEMY;
     if (source == other) return SELECT_RELATION_FRIEND;
-    if (!G_PlayerTreatsPlayerAsAlly(source, other)) return SELECT_RELATION_ENEMY;
-    if (other == PLAYER_NEUTRAL_PASSIVE || other == PLAYER_NEUTRAL_AGGRESSIVE ||
-        other == PLAYER_NEUTRAL_VICTIM || other == PLAYER_NEUTRAL_EXTRA ||
-        (level.mapinfo && level.mapinfo->players[other].playerType == kPlayerTypeNeutral))
+    if (G_PlayerTreatsPlayerAsAlly(source, other)) return SELECT_RELATION_FRIEND;
+    if (G_PlayerIsNeutral(source) || G_PlayerIsNeutral(other))
         return SELECT_RELATION_NEUTRAL;
-    return SELECT_RELATION_FRIEND;
+    return SELECT_RELATION_ENEMY;
 }

@@ -32,6 +32,7 @@ bool run_test_jass(cstring_t src);
 extern player_t *currentplayer;
 void unit_die(edict_t *self, edict_t *attacker);
 void unit_build(edict_t *self, uint32_t class_id);
+void T_Damage(edict_t *target, edict_t *attacker, int damage);
 static edict_t *find_test_unit(uint32_t class_id);
 
 
@@ -6621,7 +6622,111 @@ TEST(wc3_api, neutral_passive_relation_can_be_revoked_at_runtime) {
     T_EQ(G_SelectionRelation(0, &ent), SELECT_RELATION_NEUTRAL);
 
     G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_PASSIVE, false);
-    T_EQ(G_SelectionRelation(0, &ent), SELECT_RELATION_ENEMY);
+    T_EQ(G_SelectionRelation(0, &ent), SELECT_RELATION_NEUTRAL);
+}
+
+TEST(wc3_api, neutral_passive_is_neither_ally_nor_enemy_in_jass) {
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  unit neutralUnit = null\n"
+        "endglobals\n"
+        "function main takes nothing returns nothing\n"
+        "  set neutralUnit = CreateUnit(Player(15), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "  call BJassAssert(not IsPlayerAlly(Player(0), Player(15)), \"neutral passive is not an ally\")\n"
+        "  call BJassAssert(not IsPlayerEnemy(Player(0), Player(15)), \"neutral passive is not an enemy\")\n"
+        "  call BJassAssert(not IsUnitAlly(neutralUnit, Player(0)), \"neutral unit is not an ally\")\n"
+        "  call BJassAssert(not IsUnitEnemy(neutralUnit, Player(0)), \"neutral unit is not an enemy\")\n"
+        "endfunction\n"));
+    T_ASSERT(!G_PlayerTreatsPlayerAsAlly(0, PLAYER_NEUTRAL_PASSIVE));
+    T_EQ(G_PlayerRelation(0, PLAYER_NEUTRAL_PASSIVE), SELECT_RELATION_NEUTRAL);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+
+/* These are the stock Blizzard.j PlayersAreCoAllied and
+ * MeleeGetAllyStructureCount function bodies. Keep this fixture tied to the
+ * melee helper's actual alliance/counting contract rather than reimplementing
+ * a shortened victory condition. */
+TEST(wc3_api, stock_melee_ally_structure_count_ignores_neutral_structures) {
+    mapInfo_t *mapinfo = (mapInfo_t *)level.mapinfo;
+    edict_t *final_structure = NULL, *attacker;
+
+    setup_test_world();
+    mapinfo = (mapInfo_t *)level.mapinfo;
+    mapinfo->players[0].playerType = kPlayerTypeHuman;
+    mapinfo->players[1].playerType = kPlayerTypeHuman;
+    mapinfo->players[3].playerType = kPlayerTypeNeutral;
+    G_InitPlayerAlliances(level.mapinfo);
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  constant integer bj_MAX_PLAYERS = 16\n"
+        "  unit finalStructure = null\n"
+        "  integer neutralAllyStructureCount = -1\n"
+        "  integer activeAllyStructureCount = -1\n"
+        "endglobals\n"
+        "function PlayersAreCoAllied takes player playerA, player playerB returns boolean\n"
+        "  if playerA == playerB then\n"
+        "    return true\n"
+        "  endif\n"
+        "  if GetPlayerAlliance(playerA, playerB, ALLIANCE_PASSIVE) then\n"
+        "    if GetPlayerAlliance(playerB, playerA, ALLIANCE_PASSIVE) then\n"
+        "      return true\n"
+        "    endif\n"
+        "  endif\n"
+        "  return false\n"
+        "endfunction\n"
+        "function MeleeGetAllyStructureCount takes player whichPlayer returns integer\n"
+        "  local integer playerIndex = 0\n"
+        "  local integer buildingCount = 0\n"
+        "  loop\n"
+        "    if PlayersAreCoAllied(whichPlayer, Player(playerIndex)) then\n"
+        "      set buildingCount = buildingCount + GetPlayerStructureCount(Player(playerIndex), true)\n"
+        "    endif\n"
+        "    set playerIndex = playerIndex + 1\n"
+        "    exitwhen playerIndex == bj_MAX_PLAYERS\n"
+        "  endloop\n"
+        "  return buildingCount\n"
+        "endfunction\n"
+        "function onFinalStructureDeath takes nothing returns nothing\n"
+        "  if GetDyingUnit() == finalStructure then\n"
+        "    set neutralAllyStructureCount = MeleeGetAllyStructureCount(Player(1))\n"
+        "    call SetPlayerAlliance(Player(1), Player(2), ALLIANCE_PASSIVE, true)\n"
+        "    call SetPlayerAlliance(Player(2), Player(1), ALLIANCE_PASSIVE, true)\n"
+        "    call CreateUnit(Player(2), 'hbar', 256.0, 0.0, 0.0)\n"
+        "    set activeAllyStructureCount = MeleeGetAllyStructureCount(Player(1))\n"
+        "  endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local trigger deathTrigger = CreateTrigger()\n"
+        "  set finalStructure = CreateUnit(Player(1), 'hbar', -128.0, 0.0, 0.0)\n"
+        "  call CreateUnit(Player(15), 'hbar', 0.0, 0.0, 0.0)\n"
+        "  call CreateUnit(Player(3), 'hbar', 128.0, 0.0, 0.0)\n"
+        "  call TriggerRegisterPlayerUnitEvent(deathTrigger, Player(1), EVENT_PLAYER_UNIT_DEATH, null)\n"
+        "  call TriggerAddAction(deathTrigger, function onFinalStructureDeath)\n"
+        "endfunction\n"
+        "function verifyMeleeStructureCounts takes nothing returns nothing\n"
+        "  call BJassAssert(neutralAllyStructureCount == 0, \"neutral buildings do not keep a player alive\")\n"
+        "  call BJassAssert(activeAllyStructureCount == 1, \"allied player buildings still keep a team alive\")\n"
+        "endfunction\n"));
+
+    FOR_LOOP(i, globals.num_edicts) {
+        if (g_edicts[i].inuse && g_edicts[i].class_id == MAKEFOURCC('h','b','a','r') &&
+            g_edicts[i].s.player == 1) {
+            final_structure = &g_edicts[i];
+            break;
+        }
+    }
+    attacker = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0.0f, 64.0f);
+    T_NOT_NULL(final_structure);
+    T_NOT_NULL(attacker);
+    if (!final_structure || !attacker) return;
+    attacker->s.player = 0;
+    T_ASSERT(G_UnitIsStructure(final_structure));
+    T_Damage(final_structure, attacker, 100000);
+    G_RunEvents();
+    jass_runevents(level.vm);
+    jass_callbyname(level.vm, "verifyMeleeStructureCounts", true);
+    jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
 }
 
 TEST(wc3_api, player_relationship_distinguishes_neutral_passive_from_allies) {
@@ -7119,6 +7224,7 @@ TEST(wc3_api, control_is_separate_from_selection_and_honors_shared_control) {
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &enemy));
 
+    G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_PASSIVE, true);
     G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_SHARED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &neutral));
 }
@@ -7369,16 +7475,18 @@ TEST(wc3_api, alliance_passive_default_false) {
     T_ASSERT(!G_GetPlayerAlliance(p0, p1, ALLIANCE_PASSIVE));
 }
 
-TEST(wc3_api, alliance_defaults_include_neutral_passive_and_neutral_controller_slots) {
+TEST(wc3_api, alliance_defaults_leave_neutral_passive_and_neutral_controller_slots_unallied) {
     mapInfo_t *mapinfo = (mapInfo_t *)level.mapinfo;
 
     mapinfo->players[3].playerType = kPlayerTypeNeutral;
     G_InitPlayerAlliances(level.mapinfo);
 
-    T_ASSERT(G_GetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_PASSIVE));
-    T_ASSERT(G_GetPlayerAlliance(test_player(PLAYER_NEUTRAL_PASSIVE), test_player(0), ALLIANCE_PASSIVE));
-    T_ASSERT(G_GetPlayerAlliance(test_player(0), test_player(3), ALLIANCE_PASSIVE));
-    T_ASSERT(G_GetPlayerAlliance(test_player(3), test_player(0), ALLIANCE_PASSIVE));
+    T_ASSERT(!G_GetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_PASSIVE));
+    T_ASSERT(!G_GetPlayerAlliance(test_player(PLAYER_NEUTRAL_PASSIVE), test_player(0), ALLIANCE_PASSIVE));
+    T_ASSERT(!G_GetPlayerAlliance(test_player(0), test_player(3), ALLIANCE_PASSIVE));
+    T_ASSERT(!G_GetPlayerAlliance(test_player(3), test_player(0), ALLIANCE_PASSIVE));
+    T_EQ(G_PlayerRelation(0, PLAYER_NEUTRAL_PASSIVE), SELECT_RELATION_NEUTRAL);
+    T_EQ(G_PlayerRelation(0, 3), SELECT_RELATION_NEUTRAL);
     T_ASSERT(!G_GetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_AGGRESSIVE), ALLIANCE_PASSIVE));
 }
 
@@ -11844,6 +11952,8 @@ TEST(wc3_jungle, patrol_target_respects_direction_and_invalid_handles) {
         "  call BJassAssert(IssueImmediateOrderById(hero, 851993), \"prior hold\")\n"
         "endfunction\n"));
     G_SetPlayerAlliance(test_player(1), test_player(2), ALLIANCE_PASSIVE, true);
+    G_SetPlayerAlliance(test_player(1), test_player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_PASSIVE, true);
+    G_SetPlayerAlliance(test_player(PLAYER_NEUTRAL_PASSIVE), test_player(1), ALLIANCE_PASSIVE, true);
     T_ASSERT(run_owned_order_step("Check"));
     edict_t *hero = find_test_unit(MAKEFOURCC('H','p','a','l'));
     T_NOT_NULL(hero);

@@ -123,9 +123,9 @@ static bool filter_sight(edict_t const *ent) {
         ai_current_entity->s.player >= MAX_PLAYERS || ent->s.player >= MAX_PLAYERS ||
         ent->s.player == ai_current_entity->s.player)
         return false;
-    /* Friend/enemy is the acquiring player's directional PASSIVE alliance.
-     * Shared vision/control/XP alone must never suppress hostile acquisition. */
-    if (G_PlayerTreatsPlayerAsAlly(ai_current_entity->s.player, ent->s.player))
+    /* Only actual enemies auto-acquire; neutral owners remain non-hostile even
+     * though JASS alliance queries correctly report that they are not allies. */
+    if (G_PlayerRelation(ai_current_entity->s.player, ent->s.player) != SELECT_RELATION_ENEMY)
         return false;
     if (ent->svflags & SVF_DEADMONSTER)
         return false;
